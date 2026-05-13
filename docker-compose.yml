@@ -1,0 +1,71 @@
+version: '3.9'
+
+services:
+  # ── MongoDB ──────────────────────────────────────────
+  mongo:
+    image: mongo:7
+    container_name: documind_mongo
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_DATABASE: documind
+    volumes:
+      - mongo_data:/data/db
+    ports:
+      - "27017:27017"
+    networks:
+      - documind_net
+
+  # ── Redis ─────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: documind_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    networks:
+      - documind_net
+
+  # ── Backend (FastAPI) ─────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: ../docker/Dockerfile.backend
+    container_name: documind_backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      MONGODB_URI: mongodb://mongo:27017
+      REDIS_URL: redis://redis:6379
+    volumes:
+      - uploads_data:/app/uploads
+      - ./backend:/app
+    ports:
+      - "8000:8000"
+    depends_on:
+      - mongo
+      - redis
+    networks:
+      - documind_net
+
+  # ── Frontend (Nginx + Vite Build) ─────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: ../docker/Dockerfile.frontend
+    container_name: documind_frontend
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    networks:
+      - documind_net
+
+volumes:
+  mongo_data:
+  uploads_data:
+
+networks:
+  documind_net:
+    driver: bridge
